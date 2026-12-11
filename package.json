@@ -59,15 +59,15 @@
     "url": "https://github.com/finom/standard-tool/issues"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.14",
-    "@orpc/server": "^1.15.1",
-    "@trpc/server": "^11.19.0",
-    "@types/node": "^26.6.1",
-    "@valibot/to-json-schema": "^1.8.0",
-    "arktype": "^2.2.3",
-    "fast-check": "^4.10.1",
+    "@biomejs/biome": "^2.6.10",
+    "@orpc/server": "^1.17.3",
+    "@trpc/server": "^11.36.3",
+    "@types/node": "^26.6.11",
+    "@valibot/to-json-schema": "^1.8.1",
+    "arktype": "^3.0.3",
+    "fast-check": "^4.11.0",
     "typescript": "^7.0.2",
-    "valibot": "^1.5.0",
-    "zod": "^4.6.5"
+    "valibot": "^1.6.0",
+    "zod": "^4.6.7"
   }
 }

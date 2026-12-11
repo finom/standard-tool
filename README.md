@@ -24,7 +24,7 @@ interface StandardToolV0<
 
 `StandardToolV0` is the shape of a **self-describing function**: a callable together with its name, description, and schemas. Any object of this shape conforms; nothing is required beyond a schema library implementing [Standard Schema](https://standardschema.dev) and [Standard JSON Schema](https://standardschema.dev/json-schema) (Zod 4.2+, ArkType 2.1.28+, Valibot via `@valibot/to-json-schema`). The schemas provide static types, runtime validation, and JSON Schema emission via `inputSchema['~standard'].jsonSchema.input({ target })`. The npm package is a reference implementation.
 
-> **Status: RFC.** The `V0` shape is frozen — a breaking change would be `StandardToolV1`; the reference package follows its own `0.x` semver. [Critiques and counter-proposals welcome.](https://github.com/finom/standard-tool/issues)
+> **Status: RFC.** The `V0` shape is frozen: a breaking change would be `StandardToolV1`. The reference package follows its own `0.x` semver. [Critiques and counter-proposals welcome.](https://github.com/finom/standard-tool/issues)
 
 Why one type, how existing tool objects compare, and the case against: **[WHY.md](./WHY.md)**.
 
@@ -88,11 +88,11 @@ Provider field names and dialects: [wiring table](#wiring-a-provider). The same 
 
 ## Per-call `context`
 
-`context` is `execute`'s optional second argument — per-call data like a locale, an auth token, a request-scoped handle. Never validated, never in the JSON Schema. Annotate it on the handler (`execute: (input, context: { locale: string }) => …`) and it types every caller.
+`context` is `execute`'s optional second argument. It holds per-call data such as a locale, an auth token, or a request-scoped handle. It is never validated and never appears in the JSON Schema. Annotate it on the handler (`execute: (input, context: { locale: string }) => …`) and it types every caller.
 
 ## Tool-level `meta`
 
-`meta` is per-tool data consumers read and `execute` never sees: `{ destructive: true, tags: ['fs'] }` — confirmation hints, tool selection, ownership. Untyped by design (a generic erases to `unknown` in `StandardToolV0[]`); narrow with `& { meta: { budget: number } }` when you want types. The spec fixes no keys — agree within your system, or follow MCP's tool annotations.
+`meta` is per-tool data consumers read and `execute` never sees: `{ destructive: true, tags: ['fs'] }`. Uses include confirmation hints, tool selection, and ownership. Untyped by design (a generic erases to `unknown` in `StandardToolV0[]`); narrow with `& { meta: { budget: number } }` when you want types. The spec fixes no keys. Agree on them within your system, or follow MCP's tool annotations.
 
 ## The interface
 
@@ -108,7 +108,7 @@ Provider field names and dialects: [wiring table](#wiring-a-provider). The same 
 
 ## The reference implementation
 
-Copy [`src/index.ts`](https://github.com/finom/standard-tool/blob/main/src/index.ts) into your project — ~90 lines — replacing its first import with the types-only [`@standard-schema/spec`](https://github.com/standard-schema/standard-schema). Or install the package:
+Copy [`src/index.ts`](https://github.com/finom/standard-tool/blob/main/src/index.ts) into your project (~90 lines) and replace its first import with the types-only [`@standard-schema/spec`](https://github.com/standard-schema/standard-schema). Or install the package:
 
 ```sh
 npm i standard-tool
@@ -139,11 +139,11 @@ const asText = withFormattedOutput(getWeather, (r) =>
 await asText.execute({ city: 'Paris' }); // '21°C'
 ```
 
-The formatter receives the validated `Output` or an `Error`, runs once per call, and its own throws propagate unformatted. It accepts only tools whose `execute` still returns the plain `Output`, so wrapping an already-wrapped tool is a compile error. Frameworks with their own formatting hook (`toModelOutput` in the AI SDK, Mastra) don't need it — hand them the tool unwrapped.
+The formatter receives the validated `Output` or an `Error`, runs once per call, and its own throws propagate unformatted. It accepts only tools whose `execute` still returns the plain `Output`, so wrapping an already-wrapped tool is a compile error. Frameworks with their own formatting hook (`toModelOutput` in the AI SDK, Mastra) don't need it. Hand them the tool unwrapped.
 
 ## Wiring a provider
 
-Every integration hands the provider the same descriptor — `name`, `description`, and the emitted JSON Schema — then runs `execute` on the model's call. Typed here for Anthropic; the table maps the rest:
+Every integration hands the provider the same descriptor (`name`, `description`, and the emitted JSON Schema), then runs `execute` on the model's call. Typed here for Anthropic; the table maps the rest:
 
 ```ts
 import type Anthropic from '@anthropic-ai/sdk';
@@ -169,8 +169,8 @@ What varies is where the schema goes and which dialect:
 | OpenAI | `parameters` | `draft-2020-12` | `function_call_output` item |
 | Anthropic | `input_schema` | `draft-2020-12` | `tool_result` block |
 | Gemini | `parameters` (or `parametersJsonSchema`) | `openapi-3.0` | `functionResponse` part |
-| Vercel AI SDK | `inputSchema` — takes the Standard Schema as-is | — | SDK runs the loop |
-| MCP | `inputSchema` in the descriptor | `draft-2020-12` | `{ content, structuredContent?, isError? }` — map the result and errors onto it |
+| Vercel AI SDK | `inputSchema`, takes the Standard Schema as-is | n/a | SDK runs the loop |
+| MCP | `inputSchema` in the descriptor | `draft-2020-12` | `{ content, structuredContent?, isError? }`; map the result and errors onto it |
 
 ## Links
 

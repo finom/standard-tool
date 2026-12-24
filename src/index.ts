@@ -13,7 +13,7 @@ export interface StandardToolV0<Input = unknown, Output = unknown, FormattedOutp
   execute(input: Input, context?: Context): FormattedOutput | Promise<FormattedOutput>;
 }
 
-// Wraps a handler so `execute` validates in and out. Param order is inference-driven: the defaults recover the handler's types when a schema is absent.
+// Wraps a handler so `execute` validates in and out, at once unless the handler or a schema is async. Param order is inference-driven: the defaults recover the handler's types when a schema is absent.
 export function standardTool<
   ValidatedInput = void,
   Input = ValidatedInput,
@@ -31,12 +31,16 @@ export function standardTool<
 }): StandardToolV0<Input, Output, Output, Context> {
   return {
     ...def,
-    execute: async (input: Input, context?: Context): Promise<Output> => {
-      const value = def.inputSchema
-        ? await validate('input', def.inputSchema, input)
-        : (input as unknown as ValidatedInput);
-      const output = await def.execute(value, context);
-      return def.outputSchema ? await validate('output', def.outputSchema, output) : (output as unknown as Output);
+    execute: (input: Input, context?: Context): Output | Promise<Output> => {
+      const { inputSchema, outputSchema } = def;
+      const value = inputSchema ? validate('input', inputSchema, input) : (input as unknown as ValidatedInput);
+      const output =
+        value instanceof Promise ? value.then((v) => def.execute(v, context)) : def.execute(value, context);
+      if (!outputSchema) return output as Output | Promise<Output>;
+      // A handler may return a thenable that is not a Promise, such as a query builder. `await` took those too.
+      return typeof (output as PromiseLike<RawOutput> | null)?.then === 'function'
+        ? Promise.resolve(output).then((o) => validate('output', outputSchema, o))
+        : validate('output', outputSchema, output);
     },
   };
 }
@@ -58,14 +62,17 @@ export class StandardToolValidationError extends Error {
   }
 }
 
-async function validate<S extends StandardSchemaV1>(
+function validate<Output>(
   target: 'input' | 'output',
-  schema: S,
+  schema: StandardSchemaV1<unknown, Output>,
   value: unknown
-): Promise<StandardSchemaV1.InferOutput<S>> {
-  const result = await schema['~standard'].validate(value);
-  if (result.issues) throw new StandardToolValidationError(target, result.issues);
-  return result.value;
+): Output | Promise<Output> {
+  const unwrap = (result: StandardSchemaV1.Result<Output>) => {
+    if (result.issues) throw new StandardToolValidationError(target, result.issues);
+    return result.value;
+  };
+  const result = schema['~standard'].validate(value);
+  return result instanceof Promise ? result.then(unwrap) : unwrap(result);
 }
 
 // Optional when copying this file: wrap a neutral tool so failures return as data, not throws.

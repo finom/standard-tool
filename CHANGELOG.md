@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-24
+
+### Changed
+
+- `standardTool()`'s `execute` returns the value at once when the handler and both schemas are synchronous, and a promise otherwise. Before, it always returned a promise. If you chained `.then()` on the result of a synchronous tool, `await` the call instead. A handler that returns a thenable that is not a `Promise`, such as a query builder, is still awaited before its output is checked. The `StandardToolV0` interface and `withFormattedOutput()` are unchanged.
+
 ## [0.1.1] - 2026-09-04
 
 ### Changed

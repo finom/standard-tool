@@ -139,7 +139,7 @@ test('exposes JSON Schema via Standard JSON Schema', () => {
 
 test('neutral execute throws StandardToolValidationError on invalid input', async () => {
   await assert.rejects(
-    () => Promise.resolve(weather.execute({ city: 123 } as unknown as { city: string })),
+    async () => await weather.execute({ city: 123 } as unknown as { city: string }),
     (err: unknown) => {
       assert.ok(err instanceof StandardToolValidationError);
       assert.equal(err.target, 'input');
@@ -362,7 +362,7 @@ test('validation-error messages render nested and {key} path segments and join m
   } as unknown as NonNullable<StandardToolV0<{ a: string }>['inputSchema']>;
   const t = standardTool({ name: 'paths', description: 'd', inputSchema: failing, execute: () => 'never' });
   await assert.rejects(
-    () => Promise.resolve(t.execute({ a: 'x' })),
+    async () => await t.execute({ a: 'x' }),
     (err: unknown) => {
       assert.ok(err instanceof StandardToolValidationError);
       assert.equal(err.name, 'StandardToolValidationError');
@@ -434,7 +434,7 @@ test('async validator failure throws, and becomes data through withFormattedOutp
     execute: async (n) => n * 2,
   });
   await assert.rejects(
-    () => Promise.resolve(double.execute(Number.POSITIVE_INFINITY)),
+    async () => await double.execute(Number.POSITIVE_INFINITY),
     (err: unknown) => err instanceof StandardToolValidationError && err.target === 'input'
   );
   const out = await withFormattedOutput(double).execute(Number.POSITIVE_INFINITY);
@@ -532,4 +532,79 @@ test('transforming inputSchema still emits the wire-side JSON Schema', () => {
 
 test('transforming schemas reject invalid wire input as usual', async () => {
   await assert.rejects(async () => await shout.execute({ word: 5 as never }), StandardToolValidationError);
+});
+
+// ── Sync in, sync out: `execute` returns a promise only when the handler or a schema does.
+const number = z.number();
+const asyncNumber = number.refine(async (n) => n < 100, 'must be below 100');
+const doubler = (over: {
+  inputSchema?: typeof number;
+  outputSchema?: typeof number;
+  execute?: (n: number) => number | Promise<number>;
+}) =>
+  standardTool({
+    name: 'double',
+    description: 'doubles a number',
+    inputSchema: number,
+    outputSchema: number,
+    execute: (n) => n * 2,
+    ...over,
+  });
+// The type cannot tell which: a schema's `validate` is typed as either.
+expectType<Equals<ReturnType<typeof weather.execute>, { tempC: number } | Promise<{ tempC: number }>>>();
+
+test('execute answers at once when the handler and both schemas do', () => {
+  assert.equal(doubler({}).execute(21), 42);
+  assert.deepEqual(echo.execute({ x: 1 }), { y: 2 });
+  assert.deepEqual(shout.execute({ word: 'hey' }), { len: '3!' });
+});
+
+test('execute returns a promise when any of the three is async', async () => {
+  for (const over of [
+    { inputSchema: asyncNumber },
+    { outputSchema: asyncNumber },
+    { execute: async (n: number) => n * 2 },
+  ]) {
+    const answer = doubler(over).execute(21);
+    assert.ok(answer instanceof Promise);
+    assert.equal(await answer, 42);
+  }
+});
+
+test('a handler that returns a thenable which is not a Promise is awaited', async () => {
+  // biome-ignore lint/suspicious/noThenProperty: a query builder is such a thenable
+  const thenable = { then: (resolve: (n: number) => void) => resolve(42) } as unknown as Promise<number>;
+  const answer = doubler({ execute: () => thenable }).execute(21);
+  assert.ok(answer instanceof Promise);
+  assert.equal(await answer, 42);
+});
+
+test('an async handler does not make its input check async: a bad input is thrown at once', () => {
+  assert.throws(
+    () => weather.execute({ city: 123 } as unknown as { city: string }),
+    (e: unknown) => e instanceof StandardToolValidationError && e.target === 'input'
+  );
+});
+
+test('without a promise, a failure is thrown at once; with one, it rejects', async () => {
+  const isInputError = (e: unknown) => e instanceof StandardToolValidationError && e.target === 'input';
+  const isOutputError = (e: unknown) => e instanceof StandardToolValidationError && e.target === 'output';
+  const bad = 'x' as unknown as number;
+  const fails = () => {
+    throw new Error('kaboom');
+  };
+  assert.throws(() => doubler({}).execute(bad), isInputError);
+  assert.throws(() => doubler({ execute: () => bad }).execute(1), isOutputError);
+  assert.throws(() => doubler({ execute: fails }).execute(1), /kaboom/);
+  // `rejects` given a promise, not a function: a throw at once would fail the test.
+  await assert.rejects(Promise.resolve(doubler({ inputSchema: asyncNumber }).execute(100)), isInputError);
+  await assert.rejects(Promise.resolve(doubler({ execute: async () => bad }).execute(1)), isOutputError);
+  await assert.rejects(Promise.resolve(doubler({ execute: async () => fails() }).execute(1)), /kaboom/);
+});
+
+test('withFormattedOutput turns a throw at once into data, and still returns a promise', async () => {
+  const answer = withFormattedOutput(doubler({})).execute('x' as unknown as number);
+  assert.ok(answer instanceof Promise);
+  assert.match(((await answer) as { error: string }).error, /^input validation failed:/);
+  assert.equal(await withFormattedOutput(doubler({})).execute(21), 42);
 });

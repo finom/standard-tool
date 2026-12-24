@@ -73,7 +73,7 @@ test('the reused schema emits JSON Schema for the model (no OpenAPI addon)', () 
 
 test('invalid input is rejected before the caller runs (standardTool validates input)', async () => {
   await assert.rejects(
-    () => Promise.resolve(getWeather.execute({ city: 123 } as never)),
+    async () => await getWeather.execute({ city: 123 } as never),
     (err: unknown) => err instanceof StandardToolValidationError && err.target === 'input'
   );
   // withFormattedOutput turns that throw into data.

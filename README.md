@@ -108,13 +108,13 @@ Provider field names and dialects: [wiring table](#wiring-a-provider). The same 
 
 ## The reference implementation
 
-Copy [`src/index.ts`](https://github.com/finom/standard-tool/blob/main/src/index.ts) into your project (~90 lines) and replace its first import with the types-only [`@standard-schema/spec`](https://github.com/standard-schema/standard-schema). Or install the package:
+Copy [`src/index.ts`](https://github.com/finom/standard-tool/blob/main/src/index.ts) into your project (~100 lines) and replace its first import with the types-only [`@standard-schema/spec`](https://github.com/standard-schema/standard-schema). Or install the package:
 
 ```sh
 npm i standard-tool
 ```
 
-- `standardTool(def)` returns the definition with validation wired into `execute`: input checked before the handler runs, output after. The handler receives the validated input (the input schema's *output* side) and returns the raw result the output schema validates. Violations throw `StandardToolValidationError`, carrying `target: 'input' | 'output'` and the Standard Schema `issues`.
+- `standardTool(def)` returns the definition with validation wired into `execute`: input checked before the handler runs, output after. The handler receives the validated input (the input schema's *output* side) and returns the raw result the output schema validates. Violations throw `StandardToolValidationError`, carrying `target: 'input' | 'output'` and the Standard Schema `issues`. `execute` answers at once when the handler and both schemas do, and returns a promise otherwise.
 - `withFormattedOutput(tool, format?)` is the bare-`catch` recipe written once, with types: a throw inside `execute` reaches the caller as data.
 
 ```ts
